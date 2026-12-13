@@ -39,17 +39,22 @@ const fromDsh = (source, packaged = source) => import(pathToFileURL(
   desktopRoot ? join(desktopRoot, packaged) : resolve(source),
 ).href)
 const { Context, Inject } = await fromDsh('vendor/cordis/src/index.ts', 'node_modules/@deepseek-ai/cordis/lib/index.js')
-const { applyEntryPatches, entryListSchema } = await fromDsh('vendor/include/src/index.ts', 'node_modules/@deepseek-ai/cordis-plugin-include/lib/index.js')
+const { applyEntryPatches: applyPatches, parseEntryYaml, entryListSchema } = await fromDsh('vendor/include/src/index.ts', 'node_modules/@deepseek-ai/cordis-plugin-include/lib/index.js')
 const { HostConnectionService } = await fromDsh('packages/client/connection/src/rpc-host.ts', 'node_modules/@deepseek-ai/dsh-client-connection/lib/index.js')
-const { inject: connectionInject } = await fromDsh('packages/client/connection/src/index.ts', 'node_modules/@deepseek-ai/dsh-client-connection/lib/index.js')
-const { default: yaml } = await fromDsh('node_modules/js-yaml/index.js')
+const { inject: connectionInject, apply: applyConnection, ConnectionAuthentication } = await fromDsh('packages/client/connection/src/index.ts', 'node_modules/@deepseek-ai/dsh-client-connection/lib/index.js')
+const legacyYaml = parseEntryYaml ? undefined : await fromDsh('node_modules/js-yaml/index.js')
+const parseEntries = parseEntryYaml ?? (text => legacyYaml.default.load(text, { schema: entryListSchema }))
+function applyEntryPatches(...args) {
+  const result = applyPatches(...args)
+  return result.data ?? result
+}
 const memory = await import('../lib/index.mjs')
-const patches = yaml.load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), { schema: entryListSchema })
+const patches = parseEntries(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'))
 let warnings = []
 const warn = (...args) => warnings.push(args)
 const webPatch = desktopRoot ? join(desktopRoot, 'node_modules/@deepseek-ai/dsh-web-app/cordis.patch.yml')
   : resolve('packages/bundle/web-app/cordis.patch.yml')
-const webEntries = applyEntryPatches([], yaml.load(readFileSync(webPatch, 'utf8'), { schema: entryListSchema }), () => {})
+const webEntries = applyEntryPatches([], parseEntries(readFileSync(webPatch, 'utf8')), () => {})
 const original = webEntries.find(entry => entry.id === 'connection')
 assert(original, 'Standard Web Connection row must exist')
 const patched = applyEntryPatches([original], patches, warn)
@@ -80,15 +85,15 @@ try {
         await ctx.plugin({ apply(provider) {
           provider.provide('credentials', {})
           provider.provide('webStartup', { trustedHosts: [] })
-          provider.provide('webServer', { register(route) {
+          provider.provide('webServer', { host: '127.0.0.1', register(route) {
             routes.set(route.path, route)
             return () => routes.delete(route.path)
           } })
         } })
         const inject = Inject.resolve(connectionInject)
         Inject.resolve(entry.inject, inject)
-        assert('credentials' in inject)
-        await ctx.plugin({ inject, apply(provider) {
+        if (!ConnectionAuthentication) assert('credentials' in inject)
+        await ctx.plugin({ inject, apply: ConnectionAuthentication ? applyConnection : (provider) => {
           // Authentication is not invoked: this check exercises registration ownership, not HTTP.
           new HostConnectionService(provider, [], {})
         } })
@@ -101,7 +106,7 @@ try {
         if (child.state === 3) try { await child.await() } catch (error) { failures.push(error.message) }
       }
       const expectsRoute = entry !== undefined && (
-        'webServer' in Inject.resolve(connectionInject) || 'webServer' in Inject.resolve(entry.inject)
+        ConnectionAuthentication !== undefined || 'webServer' in Inject.resolve(connectionInject) || 'webServer' in Inject.resolve(entry.inject)
       )
       if (entry && !expectsRoute) {
         assert(failures.some(message => message.includes('webServer')))

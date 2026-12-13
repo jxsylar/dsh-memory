@@ -90,10 +90,10 @@ describe('consolidation evidence projection', () => {
       {
         seq: 2,
         type: 'user/message',
-        surfaceOp: { op: 'replace', start: 0, end: 1 },
+        surfaceOp: { op: 'replace', startSeq: 0, endSeq: 1 },
         sourceEventSeqs: [0, 1],
         data: {
-          source: { kind: 'plugin', plugin: 'compact' },
+          source: { kind: 'compact-checkpoint', compactionId: 'c-1' },
           content: [{ type: 'text', text: 'The user chose focused verification.' }],
         },
       },
@@ -107,6 +107,28 @@ describe('consolidation evidence projection', () => {
       assistantFinal: null,
       tools: [],
     }])
+  })
+
+  it('keeps a failed tool status without its body even when the Host omits diagnostic metadata', () => {
+    const events = [
+      { seq: 0, type: 'tool/call', data: { callId: 'failure', name: 'read_file' } },
+      { seq: 1, type: 'tool/result', surfaceOp: 'append', data: {
+        message: { source: { kind: 'tool', callId: 'failure' }, isError: true, content: 'private result' },
+      } },
+    ]
+    expect(projectConsolidationEvidence(events)).toEqual([{
+      fromSeq: 1, toSeq: 1, user: [], summaries: [], assistantFinal: null,
+      tools: [{ name: 'read_file', status: 'failed' }],
+    }])
+  })
+
+  it('rejects missing replacement targets and non-contiguous logs', () => {
+    expect(() => projectConsolidationEvidence([
+      { seq: 0, type: 'turn/start' },
+      { seq: 1, type: 'user/message', surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 }, sourceEventSeqs: [0] },
+    ])).toThrow(/replace/)
+    expect(() => projectConsolidationEvidence([{ seq: 1, type: 'turn/start' }])).toThrow(/contiguous/)
+    expect(projectConsolidationEvidence([])).toEqual([])
   })
 
   it('returns no evidence for lifecycle-only logs and replaces oversized fenced code', () => {

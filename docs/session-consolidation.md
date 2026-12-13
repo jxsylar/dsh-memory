@@ -14,7 +14,7 @@
 | 计划 | 当前推荐方案，讨论确认后按切片实现 |
 | 待讨论 | 会显著影响安全、用户体验或数据格式，写代码前需要确认 |
 
-M3-A 至 M3-E 已实现：稳定输入、双作用域 proposal 校验、受限多轮 worker、手动 attempt 编排、失败 receipt、并发去重、Global/Workspace CAS、跨 source revision 的 pending recovery、`sessions/consolidate` RPC、Sessions UI、可选详细 debug 日志和整理模型选择。新版 Global/Workspace 整理已通过人工 Web 验证；自动组装回放和发布 GIF 尚未完成。
+M3-A 至 M3-E 已实现：稳定输入、双作用域 proposal 校验、受限多轮 worker、手动 attempt 编排、失败 receipt、并发去重、Global/Workspace CAS、跨 source revision 的 pending recovery、`sessions/consolidate` RPC、Sessions UI、可选详细 debug 日志和整理模型选择。新版 Global/Workspace 整理已通过人工 Web 验证；[自动组装回放](development.md#worker-组装与回放)已通过，发布 GIF 尚未完成。
 
 ## 2. 目标与非目标
 
@@ -150,7 +150,7 @@ worker 的模型可见信息分两部分：
 - Browser RPC、MemoryStore 或 SessionPersistence；
 - 任意 root、path、cwd、Workspace id/key 或 expected revision。
 
-实现使用 Agent setup scope 中的 `tools.restrict({ allow: [] })` 与本地 `tools.register()`。complete system section 替代普通 system prompt，并通过 `suppressRuntimeContext()` 关闭普通动态上下文。Worker 可以进行多轮 Provider 请求；全部 draft tool call 与结果都进入 Session，只有最终调用会执行 `concludeTurn()`。真实 DSH 组装测试仍需证明最终 request header 与持久化 replay 的一致性。
+实现使用 Agent setup scope 中的 `tools.restrict({ allow: [] })` 与本地 `tools.register()`。complete system section 替代普通 system prompt，并通过 `suppressRuntimeContext()` 关闭普通动态上下文。Worker 可以进行多轮 Provider 请求；全部 draft tool call 与结果都进入 Session，只有最终调用会执行 `concludeTurn()`。组装测试核对 Provider 收到的路由、工具和消息与持久化 worker Session 一致。
 
 ### 6.4 模型与运行限制
 
@@ -456,7 +456,7 @@ Sessions UI 会显示每个已有 attempt 的确定性 debug 路径：`$DSH_HOME
 |---|---|---|
 | M3-A | source/target 稳定输入冻结 | 已实现；单元测试覆盖双 snapshot、live、cwd 和 metadata |
 | M3-B | 双作用域 proposal schema、parser、canonicalization、preview | 已实现；非法输出、Global/Workspace 联合 commit 与 revision 一致性测试通过 |
-| M3-C | 多轮 worker Agent/Session 与单一 proposal tool | 实现与隔离 Host 单元测试已完成；新版人工 Web 调用已验证，自动 assembled replay 待补 |
+| M3-C | 多轮 worker Agent/Session 与单一 proposal tool | 实现与隔离 Host 单元测试已完成；新版人工 Web 调用已验证，本地脚本化模型已通过组装回放 |
 | M3-D | receipt store、review lock、commit barrier、恢复 | 已实现；覆盖幂等、并发、失败重试、跨 revision pending 发现、逻辑事件回放和 crash window |
 | M3-E | `sessions/consolidate` RPC 与 Sessions UI | 已实现 Host/Browser 双侧解析、空 Session 组装测试与真实 Web 成功整理验证 |
 

@@ -47,7 +47,7 @@ describe('Web Connection compatibility', () => {
         apply(provider: Context) { new ConnectionFixture(provider) },
       })
       const consumer = ctx.plugin({ inject: ['connection'], apply(client: Context) {
-        client.effect(() => client.connection.rpc.handle('/memory', async () => ({ ok: true, value: null }), { authority: 'loopback' }))
+        client.effect(() => client.connection.rpc.handle('/memory', async () => ({ ok: true, value: null })))
       } })
       if (patched) {
         await consumer.await()

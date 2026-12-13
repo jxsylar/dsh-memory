@@ -90,12 +90,18 @@ export class SessionCatalog {
 
   private readTitle(snapshot: MemorySessionSnapshot): string | null {
     try {
-      const projections = this.getProjections()
+      const { live, cached } = this.getProjections()
       const liveSession = this.agents.get(snapshot.header.id)?.session
-      const cut = liveSession !== undefined
-        ? projections.live?.snapshot(liveSession)
-        : projections.cached?.cachedSnapshot(snapshot.header)
-      const title = cut?.values.title
+      let cut
+      if (live !== undefined && 'getProjections' in live) {
+        cut = liveSession === undefined
+          ? live.getProjectionsFromCache(snapshot.header, ['title'])
+          : live.getProjections(liveSession, ['title'])
+      } else {
+        cut = liveSession === undefined ? cached?.cachedSnapshot(snapshot.header) : live?.snapshot(liveSession)
+      }
+      if (cut === undefined || 'error' in cut) return null
+      const title = cut.values.title
       return typeof title === 'string' && title.trim() !== '' && !/[\r\n]/u.test(title) ? title : null
     } catch {
       return null

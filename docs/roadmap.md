@@ -54,13 +54,13 @@
 
 ## M3：手动 Session Consolidator
 
-状态：实现完成，发布前验证收尾中。Global/Workspace 整理已通过真实 Web 使用验证，非法 proposal 失败链路已通过；自动组装回放和发布 GIF 尚待补充。
+状态：实现完成，发布前验证收尾中。Global/Workspace 整理已通过真实 Web 使用验证，非法 proposal 失败链路已通过；[自动组装回放](development.md#worker-组装与回放)已通过，发布 GIF 尚待补充。
 
 详细流程、数据契约、状态机和实施切片见 [session-consolidation.md](session-consolidation.md)。
 
 1. [完成] 冻结 source Session revision、完整逻辑事件、Global 与当前 Workspace generation；
-2. [实现完成，自动组装验证待补] 创建受限的多轮 worker Agent/Session，使用专属运行 cwd，并在 Web Host 中挂到独立的 `Memory Consolidation` Workspace；
-3. [实现完成，自动组装验证待补] 将 turn evidence、Global 正文与现有 Workspace 记忆通过可回放的 user-role 消息提供；
+2. [完成] 创建受限的多轮 worker Agent/Session，使用专属运行 cwd，并在 Web Host 中挂到独立的 `Memory Consolidation` Workspace；
+3. [完成] 将 turn evidence、Global 正文与现有 Workspace 记忆通过可回放的 user-role 消息提供；
 4. [完成] 接收并校验 Global `replace-global`、Workspace `put | delete` 与 `no-change` proposal，计算与 commit 一致的双作用域 preview；
 5. [完成] 二次检查 source 与 Global/Workspace target revision；
 6. [完成] 通过 durable intent 与 `MemoryStore` CAS 提交双作用域变化，并收敛 crash-recovery 分支；

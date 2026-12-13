@@ -75,6 +75,7 @@ export class SessionConsolidator {
     private readonly version = CONSOLIDATOR_VERSION,
     private readonly excludeCwd: (cwd: string) => boolean = () => false,
     private readonly isArchived: (sessionId: string) => boolean = () => false,
+    private readonly getMessageProjections: () => readonly unknown[] | undefined = () => undefined,
   ) {}
 
   /** Observe, inspect, and re-observe one Session before exposing its complete logical events. */
@@ -130,7 +131,7 @@ export class SessionConsolidator {
         revision: first.revision,
         createdAt: first.header.createdAt,
         events: structuredClone(inspection.events),
-        evidence: projectConsolidationEvidence(inspection.events),
+        evidence: projectConsolidationEvidence(inspection.events, this.getMessageProjections()),
       },
       global,
       workspace: {
