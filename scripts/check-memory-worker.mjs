@@ -1,19 +1,28 @@
-/** 从已构建的 0.3.0-rc.1 DSH 源码仓库运行。仅模型回答和 RPC 传输使用本地替身。 */
+/** 仅模型回答和 RPC 传输使用本地替身。 */
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
-import * as imageOffload from '@deepseek-ai/dsh-compaction-image-offload'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import * as jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { adaptSessionPersistence } from '../src/session-persistence-adapter.ts'
-import * as memory from '../lib/index.mjs'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-const { MockAdapter, textResponse, toolCallResponse } = await import(
-  join(process.cwd(), 'packages/core/agent-loop/tests/mock-adapter.ts')
-)
+const harness = resolve(process.argv[2] ?? '.')
+const mockAdapter = join(harness, 'packages/core/agent-loop/tests/mock-adapter.ts')
+const tsconfig = join(harness, 'tsconfig.json')
+assert(existsSync(mockAdapter) && existsSync(tsconfig), 'Pass the DSH 0.3.0-rc.1 source checkout path')
+
+// 在加载测试依赖和插件之前注册同一份 Harness 路径映射，避免加载两份 Cordis。
+const { register } = createRequire(join(harness, 'package.json'))('tsx/esm/api')
+register({ tsconfig })
+const { Context } = await import('@deepseek-ai/cordis')
+const { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } = await import('@deepseek-ai/dsh-agent-loop-testkit')
+const imageOffload = await import('@deepseek-ai/dsh-compaction-image-offload')
+const { createUserMessage } = await import('@deepseek-ai/dsh-llm')
+const jsonl = await import('@deepseek-ai/dsh-session-persistence-jsonl')
+const { adaptSessionPersistence } = await import('../src/session-persistence-adapter.ts')
+const memory = await import('../lib/index.mjs')
+const { MockAdapter, textResponse, toolCallResponse } = await import(pathToFileURL(mockAdapter).href)
+
 const home = mkdtempSync(join(tmpdir(), 'dsh-memory-worker-'))
 process.env.DSH_HOME = home
 const ctx = new Context()

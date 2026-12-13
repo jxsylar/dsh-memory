@@ -78,10 +78,11 @@ dsh web --no-open
 
 ### Worker 组装与回放
 
-在插件根目录完成构建后，用已安装依赖并完成构建的 DSH `0.3.0-rc.1` 源码检出运行。下例假设两个仓库同级。
+在插件根目录执行以下命令。将 `../deepseek-harness` 替换为已安装依赖并完成构建的 DSH `0.3.0-rc.1` 源码仓库路径。脚本使用该仓库的 `tsx` 和 `tsconfig.json` 解析测试代码与插件共享的 DSH 模块。
 
 ```sh
-(cd ../deepseek-harness && node --import tsx/esm ../dsh-memory/scripts/check-memory-worker.mjs)
+pnpm run build
+node scripts/check-memory-worker.mjs ../deepseek-harness
 ```
 
 脚本使用临时 DSH_HOME、真实 AgentLoop 和 JSONL 存储，通过脚本化模型和进程内 RPC 验证压缩摘要、图片卸载、工具隔离、Workspace 提交与幂等性。它核对持久化请求的路由、工具和消息，再从 worker Session 重建提案并比较 revision。脚本不访问外部模型。
