@@ -1,23 +1,27 @@
 declare module '@deepseek-ai/dsh-agent' {
-  export interface ModelSelectionRef {
+  export function installModelSelection(context: unknown, legacySelection?: {
     current: { provider: string; model: string } | undefined
     assembled: { provider: string; model: string } | undefined
-  }
-
-  export function installModelSelection(context: unknown, selection: ModelSelectionRef): () => void
+  }): () => void
 }
 
 declare module '@deepseek-ai/dsh-llm' {
   export function createUserMessage(input: {
     content: Array<{ type: 'text'; text: string }>
-    source: { kind: 'plugin'; plugin: string }
+    source: { kind: 'plugin:dsh-memory' }
   }): unknown
 }
 
 declare module '@deepseek-ai/dsh-session' {
   export type SessionId = string & { readonly __sessionId: unique symbol }
   export function SessionId(value: string): SessionId
-  export function foldSurface(events: readonly unknown[]): { nodes: number[] }
+}
+
+declare module '@deepseek-ai/dsh-session-store' {
+  export function foldSurface(events: readonly unknown[], projections?: readonly unknown[]): {
+    readonly nodes: readonly number[]
+    readonly projectedMessages: ReadonlyMap<number, unknown>
+  }
 }
 
 declare module '@deepseek-ai/schemastery' {

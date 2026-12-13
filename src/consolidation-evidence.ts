@@ -1,6 +1,13 @@
 /** Deterministic, compact model-facing projection of one logical Session log. */
 
-import { foldSurface } from '@deepseek-ai/dsh-session'
+import * as session from '@deepseek-ai/dsh-session'
+
+type FoldSurface = typeof import('@deepseek-ai/dsh-session-store').foldSurface
+
+// 0.2 的折叠函数仍在 session 中。静态导入任一版本独有的导出会让另一版 Host 无法加载。
+const sessionApi: typeof session & { foldSurface?: FoldSurface } = session
+const foldSurface = sessionApi.foldSurface ?? (await import('@deepseek-ai/dsh-session-store')).foldSurface
+if (typeof foldSurface !== 'function') throw new TypeError('DSH Session API does not provide foldSurface')
 
 export const MAX_INLINE_CODE_BLOCK_BYTES = 4_096
 
@@ -32,10 +39,13 @@ interface MutableTurn {
  * Keep only durable conversational evidence from the current DSH message surface.
  * Raw events remain Host-only for stability, receipt coverage, and audit.
  */
-export function projectConsolidationEvidence(events: readonly unknown[]): ConsolidationEvidenceTurn[] {
+export function projectConsolidationEvidence(
+  events: readonly unknown[],
+  projections?: readonly unknown[],
+): ConsolidationEvidenceTurn[] {
   if (events.length === 0) return []
   const records = events.map((event, index) => requireEvent(event, index))
-  const surfaceNodes = effectiveSurfaceNodes(records)
+  const { surfaceNodes, projectedMessages } = effectiveSurface(records, projections)
   const callNames = toolCallNames(records)
   const turns: ConsolidationEvidenceTurn[] = []
   let current: MutableTurn | undefined
@@ -46,7 +56,7 @@ export function projectConsolidationEvidence(events: readonly unknown[]): Consol
   }
 
   for (const event of records) {
-    const seq = event.seq as number
+    const seq = event.seq
     if (event.type === 'turn/start') {
       finish()
       current = emptyTurn(seq)
@@ -56,7 +66,7 @@ export function projectConsolidationEvidence(events: readonly unknown[]): Consol
 
     if (surfaceNodes.has(seq)) {
       const target = current ?? emptyTurn(seq)
-      projectSurfaceEvent(event, target, callNames)
+      projectSurfaceEvent(event, target, callNames, projectedMessages.get(seq))
       if (current === undefined && hasEvidence(target)) turns.push(freezeTurn(target))
     }
 
@@ -75,39 +85,44 @@ export function sanitizeConsolidationEvidenceText(value: string): string {
   ))
 }
 
-function effectiveSurfaceNodes(events: readonly Record<string, unknown>[]): Set<number> {
-  const surfaceEvents = events.filter(event => isMessageEvent(event.type))
-  if (surfaceEvents.every(event => event.surfaceOp === undefined)) {
-    return new Set(surfaceEvents.map(event => event.seq as number))
+function effectiveSurface(events: readonly ReturnType<typeof requireEvent>[], projections?: readonly unknown[]) {
+  if (events.every(event => event.surfaceOp === undefined)) {
+    return {
+      surfaceNodes: new Set(events.filter(event => isMessageEvent(event.type)).map(event => event.seq)),
+      projectedMessages: new Map<number, unknown>(),
+    }
   }
-  const folded = foldSurface(events as never[])
-  return new Set(folded.nodes)
+  const folded = foldSurface(events, projections)
+  return { surfaceNodes: new Set(folded.nodes), projectedMessages: folded.projectedMessages }
 }
 
 function projectSurfaceEvent(
   event: Record<string, unknown>,
   turn: MutableTurn,
   callNames: ReadonlyMap<string, string>,
+  projected: unknown,
 ): void {
   const data = recordOf(event.data)
   if (event.type === 'user/message') {
-    const texts = messageTexts(data, true)
-    const source = recordOf(data?.source)
+    const message = recordOf(projected ?? data)
+    const texts = messageTexts(message, true)
+    const source = recordOf(message?.source)
     if (source?.kind === 'user') turn.user.push(...texts)
     else if (event.surfaceOp !== undefined && event.surfaceOp !== 'append') turn.summaries.push(...texts)
     return
   }
   if (event.type === 'assistant/message') {
-    const text = messageTexts(recordOf(data?.message), false).join('\n').trim()
+    const text = messageTexts(recordOf(projected ?? data?.message), false).join('\n').trim()
     if (text !== '') turn.assistantFinal = text
     return
   }
   if (event.type === 'tool/result') {
-    const message = recordOf(data?.message)
+    const message = recordOf(projected ?? data?.message)
     const source = recordOf(message?.source)
     const callId = typeof source?.callId === 'string' ? source.callId : undefined
     const name = callId === undefined ? undefined : callNames.get(callId)
-    if (name !== undefined) turn.tools.push({ name, status: data?.error === undefined ? 'succeeded' : 'failed' })
+    const failed = data?.error !== undefined || message?.isError === true
+    if (name !== undefined) turn.tools.push({ name, status: failed ? 'failed' : 'succeeded' })
   }
 }
 

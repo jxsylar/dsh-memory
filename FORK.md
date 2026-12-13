@@ -25,9 +25,12 @@ CLI 也接受 GitHub 引用，例如 `dsh plugin --profile web add 'github:jxsyl
 
 ```sh
 pnpm install
-pnpm run build
-dsh plugin --profile web add .
+pnpm run check
+archive=$(npm pack --ignore-scripts --silent)
+dsh plugin --profile web add "$PWD/$archive"
 ```
+
+Desktop 用户请退出应用并把最后一行换成 `dsh plugin --profile desktop add "$PWD/$archive"`，再启动应用。保留安装包，避免直接 `add .` 生成指向源码目录的链接后无法解析 Host 共享模块。
 
 如果尚无本地 checkout，可以先执行 `git clone https://github.com/jxsylar/dsh-memory.git`，进入克隆目录后运行上述命令；clone 获取的是远端分支代码。
 

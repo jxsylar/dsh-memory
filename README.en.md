@@ -106,7 +106,7 @@ DSH Desktop **Add Plugin** accepts GitHub references: `github:jxsylar/dsh-memory
 
 Alternatively, install from local source below. `@jxsylar/dsh-memory` is not published to npm and cannot yet be installed by package name. Restart `dsh web` completely after installation.
 
-The plugin supports Desktop `0.2.1-rc.1`'s `webStartup` dependency, Web RPC, and Session persistence APIs. If enabling an older plugin reports `connection (required) webRuntime`, update the plugin; this is not application file corruption. Restart Desktop / Web completely after updating; refreshing the page alone is not enough.
+Startup and Memory RPC were verified with Desktop Host and Web `0.3.0-rc.1`. If the plugin reports a missing `foldSurface` export, install the fixed local archive and fully restart the app. The `0.2.1-rc.1` compatibility paths remain in place but were not tested on that release.
 
 ### Install from source
 
@@ -114,11 +114,14 @@ Run these commands from the root of your local checkout:
 
 ```sh
 pnpm install
-pnpm run build
-dsh plugin --profile web add .
+pnpm run check
+archive=$(npm pack --ignore-scripts --silent)
+dsh plugin --profile web add "$PWD/$archive"
 ```
 
-Then restart `dsh web` completely. Bundle composition and the Host ESM entry are loaded at process startup; refreshing the Browser does not apply Host code changes.
+For Desktop, quit the app first, replace `--profile web` with `--profile desktop` in the last command, then reopen the app. Keep the archive in place. A direct `add .` can link the source directory outside the profile and break shared module resolution.
+
+For Web, restart `dsh web` completely. Bundle composition and the Host ESM entry are loaded at process startup; refreshing the Browser does not apply Host code changes.
 
 ## Getting started
 
@@ -148,7 +151,7 @@ $DSH_HOME/memory/
     └── <memory-name>.md                 # authoritative detailed memory
 ```
 
-- Web management APIs are available only to the local machine;
+- Web management APIs require an authenticated owner, a loopback listener, and no trusted remote hosts;
 - Web memory-write requests never submit a memory root, absolute path, cwd, or internal Workspace key; the header shows the Host-reported local memory root for diagnostics only;
 - Debug is off by default and does not record conversation evidence, memory/model proposal bodies, or API keys;
 - `MEMORY.md` is a rebuildable index; detailed Markdown files are authoritative Workspace data.

@@ -165,7 +165,7 @@ export type GlobalReplaceResponse =
 
 /** Minimal RPC error vocabulary accepted by the Connection envelope. */
 export interface MemoryRpcError {
-  code: 'bad-request' | 'cancelled' | 'internal'
+  code: 'bad-request' | 'cancelled' | 'internal' | 'forbidden'
   message: string
   details: Record<string, unknown>
 }

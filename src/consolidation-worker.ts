@@ -1,7 +1,6 @@
 /** Isolated, replayable worker Agent for producing a Session consolidation proposal. */
 
-import type { Context } from '@deepseek-ai/cordis'
-import { installModelSelection, type ModelSelectionRef } from '@deepseek-ai/dsh-agent'
+import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId, type SessionId as DshSessionId } from '@deepseek-ai/dsh-session'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -11,6 +10,8 @@ import { workerSessionIdOf } from './consolidation-identity.ts'
 import type { SessionConsolidationInput, SessionConsolidator } from './session-consolidator.ts'
 import type { ConsolidationWorkspacePlacement, PreparedConsolidationWorkspace } from './consolidation-workspace.ts'
 
+// 与 DSH 从 v3 迁移第三方插件消息时生成的来源一致。
+export const CONSOLIDATION_SOURCE_KIND = 'plugin:dsh-memory'
 export const CONSOLIDATION_PROPOSAL_TOOL = 'memory_review_propose'
 
 /** Bundle bootstrap route and operational ceilings; saved Settings override provider/model. */
@@ -78,6 +79,7 @@ export interface ConsolidationWorkerAgents {
 
 /** SessionStore durability barrier required before disposing the live worker. */
 export interface ConsolidationWorkerSessions {
+  readonly messageProjections?: readonly unknown[]
   flush(session: ConsolidationWorkerAgent['session']): Promise<boolean>
 }
 
@@ -281,11 +283,11 @@ export class SessionConsolidationWorker {
               }
             }
           }))
-          const selection: ModelSelectionRef = {
+          // 0.3 从 agentOptions 取路由，0.2 的监听器还需要第二个参数。
+          installModelSelection(agentCtx, {
             current: { provider: config.provider, model: config.model },
             assembled: undefined,
-          }
-          installModelSelection(agentCtx as unknown as Context, selection)
+          })
           agentCtx.on('agent/error', ({ error }) => {
             agentFailure ??= error
             this.debug?.failure(debugIdentity, 'agent-error', error)
@@ -306,11 +308,11 @@ export class SessionConsolidationWorker {
       operationSignal.throwIfAborted()
       handle.agent.inject(createUserMessage({
         content: [{ type: 'text', text: renderedInput }],
-        source: { kind: 'plugin', plugin: 'dsh-memory' },
+        source: { kind: CONSOLIDATION_SOURCE_KIND },
       }))
       handle.agent.followup(createUserMessage({
         content: [{ type: 'text', text: WORKER_TASK }],
-        source: { kind: 'plugin', plugin: 'dsh-memory' },
+        source: { kind: CONSOLIDATION_SOURCE_KIND },
       }))
       await handle.agent.whenIdle()
       operationSignal.throwIfAborted()

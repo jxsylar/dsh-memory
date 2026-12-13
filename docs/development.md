@@ -60,7 +60,8 @@ node scripts/check-memory-rpc.mjs '/Applications/DeepSeek Harness.app'
 
 ```sh
 pnpm run build
-dsh plugin --profile web add /absolute/path/to/dsh-memory
+archive=$(npm pack --ignore-scripts --silent)
+dsh plugin --profile web add "$PWD/$archive"
 dsh --profile web --dump-config
 dsh web --no-open
 ```
@@ -70,10 +71,20 @@ dsh web --no-open
 1. dump config 包含 `id: dsh-memory`；
 2. Web boot 没有 `plugin tree failed to load`；
 3. `__DSH_BOOT__` 包含 `@jxsylar/dsh-memory` Client；
-4. 启动页插件清单中的 `/plugins/@jxsylar/dsh-memory/client.js?rev=...` 返回 Browser bundle，而不是 SPA fallback；
+4. 按 `__DSH_BOOT__.entries` 中 `@jxsylar/dsh-memory` 对应的实际 `url` 请求，确认返回 Browser bundle，而不是 SPA fallback；
 5. Settings 导航出现 Memory；
 6. Global 保存后 revision 变化，旧页面保存得到 conflict；
 7. Headless 不包含 `connection` 时仍能加载 Prompt 和 Tool。
+
+### Worker 组装与回放
+
+在插件根目录完成构建后，用已安装依赖并完成构建的 DSH `0.3.0-rc.1` 源码检出运行。下例假设两个仓库同级。
+
+```sh
+(cd ../deepseek-harness && node --import tsx/esm ../dsh-memory/scripts/check-memory-worker.mjs)
+```
+
+脚本使用临时 DSH_HOME、真实 AgentLoop 和 JSONL 存储，通过脚本化模型和进程内 RPC 验证压缩摘要、图片卸载、工具隔离、Workspace 提交与幂等性。它核对持久化请求的路由、工具和消息，再从 worker Session 重建提案并比较 revision。脚本不访问外部模型。
 
 ### 手工验证 Session 整理与模型设置
 

@@ -18,7 +18,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-async function fixture(): Promise<{
+async function fixture(source: { kind: string; plugin?: string } = { kind: 'plugin', plugin: 'dsh-memory' }): Promise<{
   input: SessionConsolidationInput
   consolidator: SessionConsolidator
   events: unknown[]
@@ -66,7 +66,7 @@ async function fixture(): Promise<{
         seq: 0,
         data: {
           role: 'user',
-          source: { kind: 'plugin', plugin: 'dsh-memory' },
+          source,
           content: [{ type: 'text', text: renderConsolidationWorkerInput(input) }],
         },
       },
@@ -80,8 +80,11 @@ async function fixture(): Promise<{
 }
 
 describe('WorkerSessionPlanReplay', () => {
-  it('rebuilds the validated plan from backend-neutral logical events', async () => {
-    const { input, consolidator, events } = await fixture()
+  it.each([
+    { kind: 'plugin', plugin: 'dsh-memory' },
+    { kind: 'plugin:dsh-memory' },
+  ])('rebuilds the validated plan from $kind evidence', async source => {
+    const { input, consolidator, events } = await fixture(source)
     const replay = new WorkerSessionPlanReplay({
       async listSnapshots() { return [] },
       async inspect() { return { meta: { id: 'worker', createdAt: 1 }, events } },

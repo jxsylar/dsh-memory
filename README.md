@@ -106,7 +106,7 @@ DSH Desktop「添加插件」支持 GitHub 引用：`github:jxsylar/dsh-memory` 
 
 也可以按下方步骤从本地源码安装。包名 `@jxsylar/dsh-memory` 尚未发布到 npm，不能用该包名安装；安装完成后请完全重启 `dsh web`。
 
-插件适配 Desktop `0.2.1-rc.1` 的 `webStartup` 依赖、Web RPC 与 Session persistence 接口。若旧版插件启用后报 `connection (required) webRuntime`，请更新插件；这不是应用文件损坏。更新后需完全重启 Desktop / Web，不能只刷新页面。
+已在 Desktop Host 和 Web `0.3.0-rc.1` 验证启动与记忆 RPC。若旧版插件报 `foldSurface` 缺失，请安装修复后的本地包并完全重启。保留 `0.2.1-rc.1` 接口兼容路径，本轮未实测旧版。
 
 ### 从源码安装
 
@@ -114,11 +114,14 @@ DSH Desktop「添加插件」支持 GitHub 引用：`github:jxsylar/dsh-memory` 
 
 ```sh
 pnpm install
-pnpm run build
-dsh plugin --profile web add .
+pnpm run check
+archive=$(npm pack --ignore-scripts --silent)
+dsh plugin --profile web add "$PWD/$archive"
 ```
 
-然后完全重启 `dsh web`。Bundle 层和 Host ESM 入口在启动时加载，仅刷新浏览器不会应用 Host 代码变化。
+Desktop 用户请先退出应用，将最后一行的 `--profile web` 换成 `--profile desktop`，再启动应用。保留安装用的包文件。直接 `add .` 可能链接到源码目录，导致 Host 无法解析共享依赖。
+
+Web 用户请完全重启 `dsh web`。Bundle 层和 Host ESM 入口在启动时加载，仅刷新浏览器不会应用 Host 代码变化。
 
 ## 开始使用
 
@@ -148,7 +151,7 @@ $DSH_HOME/memory/
     └── <memory-name>.md                 # 权威详细记忆
 ```
 
-- Web 管理接口只允许本机访问；
+- Web 管理接口只在回环地址监听且未信任远程主机时注册，仅允许已认证的 owner 访问；
 - Web 的记忆写入请求不会提交记忆根目录、绝对路径、cwd 或内部 Workspace key；页面顶部仅为本机诊断显示 Host 返回的记忆根目录；
 - Debug 默认关闭，不记录对话证据、记忆正文、模型提议正文或 API key；
 - `MEMORY.md` 是可重建索引，详细 Markdown 文件才是 Workspace 权威数据。

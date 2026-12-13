@@ -33,11 +33,13 @@ export interface MemoryToolRegistry {
 
 /** Dedicated logical RPC registrar provided by dsh-client-connection. */
 export interface MemoryHostConnection {
+  readonly allowsRemoteAuthorities: boolean
   readonly rpc: {
     handle(
       channel: string,
-      handler: (endpoint: string, payload: unknown, signal: AbortSignal) => Promise<MemoryRpcResult<unknown>>,
-      options: { authority: 'loopback' },
+      handler: (
+        endpoint: string, payload: unknown, signal: AbortSignal, peer: { readonly principal: { readonly kind: string } },
+      ) => Promise<MemoryRpcResult<unknown>>,
     ): () => Promise<void>
   }
 }
@@ -63,7 +65,10 @@ export interface MemorySessionProjectionSnapshot {
 }
 
 /** Live Session projection registry face used by the candidate catalog. */
-export interface MemorySessionProjections {
+export type MemorySessionProjections = {
+  getProjections(session: unknown, keys: ['title']): MemorySessionProjectionSnapshot | { error: unknown }
+  getProjectionsFromCache(header: MemorySessionSnapshot['header'], keys: ['title']): MemorySessionProjectionSnapshot | undefined
+} | {
   snapshot(session: unknown): MemorySessionProjectionSnapshot
 }
 
@@ -108,6 +113,7 @@ declare module '@deepseek-ai/cordis' {
     memoryStore: import('./memory-store.ts').MarkdownMemoryStore
     systemPrompt: MemorySystemPrompt
     tools: MemoryToolRegistry
+    webServer: { readonly host: string }
     connection: MemoryHostConnection
     sessionPersistence: MemorySessionPersistence | MemoryHandleSessionPersistence
     agents: MemoryConsolidationAgents

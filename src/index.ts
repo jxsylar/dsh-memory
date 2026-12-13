@@ -1,6 +1,7 @@
 /** dsh-memory Host Cordis entry: store, prompt, mutation tool, and loopback RPC. */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -59,6 +60,10 @@ import {
   type MemoryRevision,
   type MemoryRpcResult,
 } from './protocol.ts'
+
+const loopback = new BlockList()
+loopback.addSubnet('127.0.0.0', 8)
+loopback.addAddress('::1', 'ipv6')
 
 /** Loader-visible Cordis plugin name. */
 export const name = 'dsh-memory'
@@ -211,6 +216,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         undefined,
         excludesConsolidationWorkspace,
         isArchivedSession,
+        () => sessionCtx.sessions.messageProjections,
       )
       const selection = consolidationSettings.read().selection
       const worker = new SessionConsolidationWorker(
@@ -248,21 +254,30 @@ export function apply(ctx: Context, config: Config = {}): void {
     }, 'dsh-memory: active model catalog')
   })
 
-  ctx.inject(['connection'], (webCtx) => {
+  ctx.inject(['connection', 'webServer'], (webCtx) => {
+    // 通用 RPC 只提供已认证的 Peer，无法逐请求判断 Host。远程部署不挂载记忆路由。
+    const { host } = webCtx.webServer
+    const family = isIP(host)
+    if (webCtx.connection.allowsRemoteAuthorities !== false || family === 0
+      || !loopback.check(host, family === 6 ? 'ipv6' : 'ipv4')) return
     webCtx.effect(() => webCtx.connection.rpc.handle(
       '/memory',
-      (endpoint, payload, signal) => handleMemoryRpc(
-        store,
-        () => sessionCatalog,
-        () => sessionRunner,
-        () => llmCatalog,
-        () => sessionWorker,
-        consolidationSettings,
-        endpoint,
-        payload,
-        signal,
-      ),
-      { authority: 'loopback' },
+      async (endpoint, payload, signal, peer) => {
+        if (peer?.principal?.kind !== 'owner') {
+          return { ok: false, error: { code: 'forbidden', message: 'Memory requires an owner peer', details: {} } }
+        }
+        return handleMemoryRpc(
+          store,
+          () => sessionCatalog,
+          () => sessionRunner,
+          () => llmCatalog,
+          () => sessionWorker,
+          consolidationSettings,
+          endpoint,
+          payload,
+          signal,
+        )
+      },
     ), 'dsh-memory: loopback RPC')
   })
 }

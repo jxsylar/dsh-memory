@@ -5,6 +5,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply, inject } from '../src/index.ts'
 import type { MarkdownMemoryStore } from '../src/memory-store.ts'
+import type { MemoryHostConnection } from '../src/host-contracts.ts'
 import type { MemoryRpcResult } from '../src/protocol.ts'
 
 const roots: string[] = []
@@ -27,11 +28,40 @@ describe('Host Cordis composition', () => {
   it('loads in Headless without Web-only services', async () => {
     isolatedHome()
     const ctx = new Context()
+    const tools: unknown[] = []
+    const sections: unknown[] = []
+    ctx.provide('tools', { register(tool: unknown) { tools.push(tool); return () => undefined } })
+    ctx.provide('systemPrompt', {
+      section(section: unknown) { sections.push(section); return () => undefined },
+      context() { return () => undefined },
+    })
     const fiber = ctx.plugin({ inject, apply })
     await fiber.await()
     expect(ctx.get('memoryStore')).toBeDefined()
+    expect(tools).toMatchObject([{ name: 'memory_update' }])
+    expect(sections).toMatchObject([{ name: 'dsh-memory:rules' }])
     await fiber.dispose()
     expect(ctx.get('memoryStore')).toBeUndefined()
+  })
+
+  it.each([
+    ['192.0.2.1', false], ['127.0.0.1', true], ['::1', true],
+  ] as const)('does not expose Memory RPC on %s with remote authorities=%s', async (host, allowsRemoteAuthorities) => {
+    isolatedHome()
+    const ctx = new Context()
+    const channels: string[] = []
+    ctx.provide('webServer', { host })
+    ctx.provide('connection', {
+      allowsRemoteAuthorities,
+      rpc: { handle(channel: string) { channels.push(channel); return async () => undefined } },
+    })
+    try {
+      await ctx.plugin({ inject, apply }).await()
+      expect(ctx.get('memoryStore')).toBeDefined()
+      expect(channels).toEqual([])
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it.each(['legacy', 'handles'])('registers prompt, tool, and loopback RPC Consumers with %s persistence', async (api) => {
@@ -49,11 +79,15 @@ describe('Host Cordis composition', () => {
     ctx.provide('tools', {
       register(value: unknown) { tools.push(value); return () => undefined },
     })
+    let guestResult: Promise<MemoryRpcResult<unknown>> | undefined
+    ctx.provide('webServer', { host: api === 'legacy' ? '127.0.0.1' : '::1' })
     ctx.provide('connection', {
+      allowsRemoteAuthorities: false,
       rpc: {
-        handle(channel: string, handler: typeof rpcHandler, options: unknown) {
-          rpcHandler = handler
-          channels.push({ channel, handler, options })
+        handle(channel: string, handler: Parameters<MemoryHostConnection['rpc']['handle']>[1]) {
+          rpcHandler = (...args) => handler(...args, { principal: { kind: 'owner' } })
+          guestResult = handler('global/read', {}, new AbortController().signal, { principal: { kind: 'guest' } })
+          channels.push(channel)
           return async () => undefined
         },
       },
@@ -94,18 +128,33 @@ describe('Host Cordis composition', () => {
         return { path, async attachSession() {} }
       },
     })
-    ctx.provide('sessionProjections', {
-      snapshot(session: unknown) {
-        expect(session).toBe(liveSession)
-        return { values: { title: 'Live memory review' } }
-      },
-    })
-    ctx.provide('sessionProjectionCache', {
-      cachedSnapshot(header: { id: string }) {
-        expect(header.id).toBe('session-eligible')
-        return { values: { title: 'Eligible memory review' } }
-      },
-    })
+    if (api === 'handles') {
+      ctx.provide('sessionProjections', {
+        getProjections(session: unknown, keys: string[]) {
+          expect(session).toBe(liveSession)
+          expect(keys).toEqual(['title'])
+          return { values: { title: 'Live memory review' } }
+        },
+        getProjectionsFromCache(header: { id: string }, keys: string[]) {
+          expect(header.id).toBe('session-eligible')
+          expect(keys).toEqual(['title'])
+          return { values: { title: 'Eligible memory review' } }
+        },
+      })
+    } else {
+      ctx.provide('sessionProjections', {
+        snapshot(session: unknown) {
+          expect(session).toBe(liveSession)
+          return { values: { title: 'Live memory review' } }
+        },
+      })
+      ctx.provide('sessionProjectionCache', {
+        cachedSnapshot(header: { id: string }) {
+          expect(header.id).toBe('session-eligible')
+          return { values: { title: 'Eligible memory review' } }
+        },
+      })
+    }
     ctx.provide('llm', {
       listProviders() { return [{ id: 'deepseek-official', name: 'DeepSeek' }] },
       async listModels(provider: string) {
@@ -127,7 +176,8 @@ describe('Host Cordis composition', () => {
     }])
     expect(contexts).toHaveLength(1)
     expect(tools).toMatchObject([{ name: 'memory_update' }])
-    expect(channels).toMatchObject([{ channel: '/memory', options: { authority: 'loopback' } }])
+    expect(channels).toEqual(['/memory'])
+    expect(await guestResult).toMatchObject({ ok: false, error: { code: 'forbidden' } })
 
     const memory = ctx.get('memoryStore') as MarkdownMemoryStore
     const scope = memory.scopeForCwd('/work/plugin-rpc')
